@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Credit Debit Ledger</title>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --credit: #15803d;
+      --debit: #b91c1c;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .app { max-width: 640px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 9px 12px; font-weight: 600; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .label { font-size: 0.78rem; color: var(--muted); }
+    .val { font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
+    .credit { color: var(--credit); }
+    .debit { color: var(--debit); }
+    form.card { display: grid; gap: 10px; margin-bottom: 14px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; }
+    .filters { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .entry { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+    .del { background: transparent; color: var(--muted); padding: 4px 8px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>खाता-बही (Credit / Debit)</h1>
+      <button class="btn-secondary" onclick="exportCSV()">CSV डाउनलोड</button>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="label">Net Balance</div><div class="val" id="net">₹0</div></div>
+      <div class="card"><div class="label">Credit (आया)</div><div class="val credit" id="creditTotal">₹0</div></div>
+      <div class="card"><div class="label">Debit (गया)</div><div class="val debit" id="debitTotal">₹0</div></div>
+    </div>
+
+    <form class="card" onsubmit="addEntry(event)">
+      <div class="row">
+        <input id="party" placeholder="पार्टी / ग्राहक का नाम" required />
+        <input id="amount" type="number" step="0.01" min="0.01" placeholder="राशि (₹)" required />
+      </div>
+      <div class="row">
+        <select id="type">
+          <option value="credit">Credit (आया / मिला)</option>
+          <option value="debit">Debit (गया / दिया)</option>
+        </select>
+        <input id="date" type="date" required />
+      </div>
+      <input id="note" placeholder="नोट (वैकल्पिक)" />
+      <button class="btn-primary" type="submit">एंट्री जोड़ें</button>
+    </form>
+
+    <div class="filters">
+      <input id="search" placeholder="नाम या नोट खोजें..." oninput="render()" style="flex:1;min-width:160px;" />
+      <select id="filterType" onchange="render()" style="width:auto;">
+        <option value="all">सभी</option>
+        <option value="credit">Credit</option>
+        <option value="debit">Debit</option>
+      </select>
+    </div>
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ledger_entries_v1';
+    document.getElementById('date').valueAsDate = new Date();
+
+    function loadEntries() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch { return []; }
+    }
+    function saveEntries(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+    function addEntry(e) {
+      e.preventDefault();
+      const entries = loadEntries();
+      entries.unshift({
+        id: Date.now(),
+        party: document.getElementById('party').value.trim(),
+        amount: parseFloat(document.getElementById('amount').value),
+        type: document.getElementById('type').value,
+        date: document.getElementById('date').value,
+        note: document.getElementById('note').value.trim()
+      });
+      saveEntries(entries);
+      e.target.reset();
+      document.getElementById('date').valueAsDate = new Date();
+      render();
+    }
+    function deleteEntry(id) {
+      saveEntries(loadEntries().filter(x => x.id !== id));
+      render();
+    }
+    function fmt(n) {
+      return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+    function render() {
+      const entries = loadEntries();
+      const q = document.getElementById('search').value.toLowerCase();
+      const ft = document.getElementById('filterType').value;
+      let credit = 0, debit = 0;
+      entries.forEach(x => x.type === 'credit' ? credit += x.amount : debit += x.amount);
+      document.getElementById('creditTotal').textContent = fmt(credit);
+      document.getElementById('debitTotal').textContent = fmt(debit);
+      document.getElementById('net').textContent = fmt(credit - debit);
+
+      const filtered = entries.filter(x =>
+        (ft === 'all' || x.type === ft) &&
+        (!q || x.party.toLowerCase().includes(q) || (x.note || '').toLowerCase().includes(q))
+      );
+
+      document.getElementById('list').innerHTML = filtered.length ? filtered.map(x => `
+        <div class="entry">
+          <div>
+            <div><strong>${escapeHtml(x.party)}</strong> <span class="meta">• ${x.date}</span></div>
+            <div class="meta">${escapeHtml(x.note || '')}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong class="${x.type}">${x.type === 'credit' ? '+' : '-'}${fmt(x.amount)}</strong>
+            <button class="del" onclick="deleteEntry(${x.id})" title="हटाएं">✕</button>
+          </div>
+        </div>
+      `).join('') : '<div class="card meta">कोई एंट्री नहीं मिली।</div>';
+    }
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function exportCSV() {
+      const rows = [['Date','Party','Type','Amount','Note'], ...loadEntries().map(x => [x.date, x.party, x.type, x.amount, x.note || ''])];
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join('
+')).join('
+');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'credit-debit-ledger.csv';
+      a.click();
+    }
+    render();
+  </script>
+</body>
+</html>
